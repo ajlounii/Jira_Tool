@@ -22,14 +22,11 @@ class PackageBuilder:
         fields = issue_json.get("fields") or {}
         names = issue_json.get("names") or {}
 
-        # For LLM-friendly consumption, keep custom fields under human-readable names.
-        # Preserve the raw Jira customfield_* IDs separately for traceability/debugging.
-        custom_fields_raw: Dict[str, Any] = {}
+        # For LLM-friendly consumption, keep custom fields under human-readable names only.
         custom_fields: Dict[str, Any] = {}
         for k, v in (fields or {}).items():
             if str(k).startswith("customfield_"):
                 display = names.get(k)
-                custom_fields_raw[k] = v
                 if display:
                     custom_fields[str(display)] = v
 
@@ -47,17 +44,13 @@ class PackageBuilder:
             "assignee": (fields.get("assignee") or {}).get("displayName") or "",
             "labels": fields.get("labels") or [],
             "custom_fields": custom_fields,
-            "custom_fields_raw": custom_fields_raw,
         }
 
+        # LLM-friendly package: omit attachments_manifest + extraction_report (kept as separate JSON files)
         return {
             "ticket": ticket,
             "sources": sources,
-            "attachments_manifest": attachments_manifest,
-            "extraction_report": extraction_report,
-            "metadata": {
-                "comments_count": len(comments),
-            },
+            "metadata": {"comments_count": len(comments)},
         }
 
     def write_all(
@@ -74,9 +67,15 @@ class PackageBuilder:
         ensure_dir(raw_dir / "attachments")
         extracted_dir = ensure_dir(base / "extracted")
 
+        # Guardrail: keep the LLM-facing package slim even if upstream code
+        # accidentally injects engineering/audit sections.
+        pkg_to_write: Dict[str, Any] = {
+            k: v for k, v in (package or {}).items() if k not in {"attachments_manifest", "extraction_report"}
+        }
+
         if keep_extracted_txt:
             # Also write plain extracted text per source for easy downstream ingestion
-            for src in package.get("sources") or []:
+            for src in pkg_to_write.get("sources") or []:
                 sid = src.get("source_id") or ""
                 txt = src.get("text") or ""
                 if not sid:
@@ -84,7 +83,7 @@ class PackageBuilder:
                 (extracted_dir / f"{sid}.txt").write_text(txt, encoding="utf-8", errors="replace")
 
         (base / "ticket_raw_package.json").write_text(
-            json.dumps(package, ensure_ascii=False, indent=2),
+            json.dumps(pkg_to_write, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         (base / "attachments_manifest.json").write_text(

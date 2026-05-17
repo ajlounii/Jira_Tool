@@ -84,7 +84,7 @@ def package_ticket(
         report["errors"].append({"stage": "get_issue", "error": str(e)})
         # Write minimal outputs so callers always get artifacts
         pb = PackageBuilder(out_dir)
-        pkg = {"ticket": {"key": ticket_key}, "sources": [], "attachments_manifest": [], "extraction_report": report}
+        pkg = {"ticket": {"key": ticket_key}, "sources": [], "metadata": {"comments_count": 0}}
         pb.write_all(ticket_key, pkg, [], report)
         return PackageResult(
             ticket_key=ticket_key,

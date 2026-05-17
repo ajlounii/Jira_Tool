@@ -57,19 +57,24 @@ class SourceBuilder:
         filename = (attachment_meta or {}).get("filename") or ""
         file_type = Path(str(filename)).suffix.lower().lstrip(".") or ""
 
-        local_path = str(downloaded.local_path) if downloaded else ""
-        sha256 = (downloaded.sha256 if downloaded else None) or ""
-
+        # Keep source metadata minimal for LLM consumption.
+        # Engineering/audit details (URLs, local paths, hashes, dedupe reasons) are written to attachments_manifest.json.
         md = {
             "attachment_id": (attachment_meta or {}).get("id") or "",
-            "jira_content_url": (attachment_meta or {}).get("content") or "",
-            "local_path": local_path,
-            "page_count": extraction.metadata.get("page_count"),
-            "sha256": sha256,
             "extraction_status": extraction.status,
             "extraction_error": extraction.error,
         }
-        md.update(extraction.metadata or {})
+        # Keep only extraction-specific metadata that adds context (e.g., page_count, vision output)
+        for k in (
+            "page_count",
+            "vision_status",
+            "vision",
+            "vision_summary",
+            "ui_pipeline_status",
+            "ui_pipeline_error",
+        ):
+            if k in (extraction.metadata or {}):
+                md[k] = (extraction.metadata or {}).get(k)
 
         return {
             "source_id": source_id,
